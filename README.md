@@ -1,6 +1,7 @@
 <div align="center">
 
 <img src="docs/1.png" alt="TV Home — Holiday & Ambient Edition" width="860">
+<img src="docs/3.png" alt="TV Home — Screenshot 3" width="860">
 
 # Clean Your TV 2.0 / maltsystem (by FXILTXWN)
 
