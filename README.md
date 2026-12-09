@@ -2,7 +2,7 @@
 
 <img src="docs/1.png" alt="TV Home — Holiday & Ambient Edition" width="860">
 
-# TV Home — Holiday & Ambient Edition
+# ТВ Лаунчер — Clean Your TV 2.0 / maltsystem by FXILTXWN
 
 **Красивый лаунчер для Android TV без рекламы: пиксельные питомцы, погода, новогоднее настроение.**
 
