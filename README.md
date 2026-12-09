@@ -4,7 +4,7 @@
 
 # Clean Your TV 2.0 / maltsystem (by FXILTXWN)
 
-**Красивый лаунчер для Android TV без рекламы: пиксельные питомцы, погода, новогоднее настроение.**
+**Красивый лаунчер для Android TV без рекламы: 60 FPS, пиксельные питомцы, погода, новогоднее настроение.**
 
 [![Последний релиз](https://img.shields.io/github/v/release/FXILTXWN/cleanyourtv-2.0-maltsystem?label=%D1%80%D0%B5%D0%BB%D0%B8%D0%B7&color=ec5c96)](https://github.com/FXILTXWN/cleanyourtv-2.0-maltsystem/releases/latest)
 ![Android TV](https://img.shields.io/badge/Android%20TV-8.0%2B-3DDC84?logo=android&logoColor=white)
