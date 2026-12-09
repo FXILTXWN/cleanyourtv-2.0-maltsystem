@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp"
+    android:height="22dp"
+    android:viewportWidth="22"
+    android:viewportHeight="22">
+    <!-- Симметрично отцентрованная пиксельная ёлочка (12x14 в viewport 22x22 -> старт X=5, Y=4) -->
+    <path android:fillColor="#FFFFD54F" android:pathData="M10,4h2v2h-2z" />
+    <path android:fillColor="#FF4CE67A" android:pathData="M9,6h4v2h-4z M8,8h6v2h-6z" />
+    <path android:fillColor="#FF2EC45A" android:pathData="M7,10h8v2h-8z M6,12h10v2h-10z" />
+    <path android:fillColor="#FF1F9E44" android:pathData="M5,14h12v2h-12z" />
+    <path android:fillColor="#FFFF3B4E" android:pathData="M9,9h1v1h-1z M12,13h1v1h-1z" />
+    <path android:fillColor="#FF38C6FF" android:pathData="M12,11h1v1h-1z M8,14h1v1h-1z" />
+    <path android:fillColor="#FF8D6E63" android:pathData="M10,16h2v2h-2z" />
+</vector>

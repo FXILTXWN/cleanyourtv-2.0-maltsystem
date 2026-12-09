@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="ReferenceType">
+    <string name="font_body" translatable="false">@font/sf_pro_regular</string>
+    <string name="font_regular" translatable="false">@font/sf_pro_regular</string>
+    <string name="font_light" translatable="false">@font/sf_pro_light</string>
+    <string name="font_extralight" translatable="false">@font/sf_pro_extralight</string>
+    <string name="font_medium" translatable="false">@font/sf_pro_medium</string>
+</resources>

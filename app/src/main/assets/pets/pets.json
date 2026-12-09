@@ -1,0 +1,47 @@
+[
+  {
+    "id": "pig",
+    "name": "Свинка",
+    "file": "pig.png"
+  },
+  {
+    "id": "poop",
+    "name": "Какашка",
+    "file": "poop.png"
+  },
+  {
+    "id": "sheep",
+    "name": "Овечка",
+    "file": "sheep.png"
+  },
+  {
+    "id": "cat",
+    "name": "Кот",
+    "file": "cat.png"
+  },
+  {
+    "id": "kitty",
+    "name": "Hello Kitty",
+    "file": "kitty.png"
+  },
+  {
+    "id": "santa",
+    "name": "Дед Мороз",
+    "file": "santa.png"
+  },
+  {
+    "id": "grinch",
+    "name": "Гринч",
+    "file": "grinch.png"
+  },
+  {
+    "id": "bird",
+    "name": "Птичка",
+    "file": "bird.png"
+  },
+  {
+    "id": "pug",
+    "name": "Мопсик",
+    "file": "pug.png"
+  }
+]
