@@ -13,8 +13,6 @@
 
 [**⬇ Скачать APK**](https://github.com/FXILTXWN/cleanyourtv-2.0-maltsystem/releases/latest) · [Установка](#установка) · [Питомцы](#питомцы) · [Вопросы и ответы](#вопросы-и-ответы)
 
-[English version](README.en.md)
-
 </div>
 
 ---
