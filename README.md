@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/banner.png" alt="TV Home — Holiday & Ambient Edition" width="860">
+<img src="docs/1.png" alt="TV Home — Holiday & Ambient Edition" width="860">
 
 # TV Home — Holiday & Ambient Edition
 
