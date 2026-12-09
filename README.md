@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="docs/1.png" alt="TV Home — Holiday & Ambient Edition" width="420"><img src="docs/3.png" alt="TV Home — Screenshot 3" width="420"># Clean Your TV 2.0 / maltsystem (by FXILTXWN)
+<p>
+  <img src="docs/1.png" alt="TV Home — Holiday & Ambient Edition" width="420">
+  <img src="docs/3.png" alt="TV Home — Screenshot 3" width="420">
+</p># Clean Your TV 2.0 / maltsystem (by FXILTXWN)
 
 **Красивый лаунчер для Android TV без рекламы: 60 FPS, пиксельные питомцы, погода, новогоднее настроение.**
 
