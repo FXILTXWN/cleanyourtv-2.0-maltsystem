@@ -19,6 +19,7 @@ final class GiftWrapDrawable extends Drawable {
 
     private final float density;
     private final boolean grinchTheme;
+    boolean isGrinchTheme() { return grinchTheme; }
     private final Paint paint = new Paint();
 
     private final int outlineColor;

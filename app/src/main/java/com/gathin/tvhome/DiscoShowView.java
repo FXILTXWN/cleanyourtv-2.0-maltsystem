@@ -6,7 +6,7 @@ import android.graphics.Paint;
 import android.os.SystemClock;
 import android.view.View;
 
-/** Optimized full-screen pixel-art laser disco show with grouped paint state changes. */
+/** Batched low-overhead pixel-art laser disco show for TV SoCs. */
 final class DiscoShowView extends View {
     private static final int[] LASER_COLORS = {
             0xFF00F5D4,
@@ -19,8 +19,8 @@ final class DiscoShowView extends View {
 
     private final float density;
     private final Paint paint = new Paint();
-    private final float[] beamCoreRects = new float[64 * 4];
-    private final float[] beamHaloRects = new float[64 * 4];
+    private final float[] beamCoreRects = new float[48 * 4];
+    private final float[] beamHaloRects = new float[48 * 4];
 
     DiscoShowView(Context context) {
         super(context);
@@ -35,26 +35,27 @@ final class DiscoShowView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (getVisibility() != View.VISIBLE || getAlpha() <= 0.01f) return;
+        if (getVisibility() != View.VISIBLE || getAlpha() <= 0.02f) return;
         int w = getWidth();
         int h = getHeight();
         if (w <= 0 || h <= 0) return;
 
         long now = SystemClock.uptimeMillis();
         float t = now / 1000f;
-        int beat = (int) (now / 280L);
-        int px = Math.max(5, Math.round(6f * density));
+        int beat = (int) (now / 300L);
+        int px = Math.max(6, Math.round(7f * density));
 
         paint.setColor(0xFF0B0D1C);
         canvas.drawRect(0, 0, w, h, paint);
 
-        int bandH = Math.max(px * 5, h / 14);
+        int bandH = Math.max(px * 6, h / 10);
         for (int y = 0; y < h; y += bandH) {
             float rowRatio = y / (float) h;
             int idx = (beat + (y / bandH)) % LASER_COLORS.length;
             int baseColor = LASER_COLORS[idx] & 0x00FFFFFF;
-            int alpha = Math.round((32 + 36 * (1f - Math.abs(rowRatio - 0.55f))) * (0.75f + 0.25f * (float) Math.sin(t * 6f + rowRatio * 4f)));
-            paint.setColor((Math.max(16, Math.min(92, alpha)) << 24) | baseColor);
+            int alpha = Math.round((32 + 34 * (1f - Math.abs(rowRatio - 0.55f)))
+                    * (0.75f + 0.25f * (float) Math.sin(t * 5f + rowRatio * 4f)));
+            paint.setColor((Math.max(16, Math.min(88, alpha)) << 24) | baseColor);
             canvas.drawRect(0, y, w, Math.min(h, y + bandH), paint);
         }
 
@@ -62,17 +63,17 @@ final class DiscoShowView extends View {
             float originX = (s == 0) ? w * 0.12f : w * 0.88f;
             for (int beam = 0; beam < 3; beam++) {
                 int color = LASER_COLORS[(beat + s * 2 + beam) % LASER_COLORS.length];
-                float phase = t * (2.2f + beam * 0.45f) + beam * 1.25f + (s * 1.7f);
+                float phase = t * (2.1f + beam * 0.42f) + beam * 1.25f + (s * 1.7f);
                 float targetX = w * (0.5f + 0.46f * (float) Math.sin(phase));
                 drawPixelBeamGrouped(canvas, originX, 0f, targetX, h * 0.96f, px, color);
             }
         }
 
-        int cols = Math.max(10, w / (px * 4));
+        int cols = Math.max(10, w / (px * 5));
         int colW = w / cols;
         for (int c = 0; c < cols; c++) {
-            double wave = Math.abs(Math.sin(t * 7.2 + c * 0.55) * Math.cos(t * 3.0 - c * 0.25));
-            int blocks = 2 + (int) Math.round(wave * 8);
+            double wave = Math.abs(Math.sin(t * 6.5 + c * 0.55) * Math.cos(t * 2.8 - c * 0.25));
+            int blocks = 2 + (int) Math.round(wave * 7);
             int color = LASER_COLORS[(c + beat) % LASER_COLORS.length];
             paint.setColor((color & 0x00FFFFFF) | 0x48000000);
             int bx = c * colW + px;
@@ -83,19 +84,21 @@ final class DiscoShowView extends View {
             }
         }
 
-        for (int i = 0; i < 18; i++) {
+        for (int i = 0; i < 14; i++) {
             int sx = ((i * 197 + beat * 29) % Math.max(1, w / px)) * px;
-            int sy = ((i * 131 + (int) (t * 26)) % Math.max(1, h / px)) * px;
+            int sy = ((i * 131 + (int) (t * 24)) % Math.max(1, h / px)) * px;
             int color = LASER_COLORS[(i + beat) % LASER_COLORS.length];
             paint.setColor((color & 0x00FFFFFF) | 0xCC000000);
             canvas.drawRect(sx, sy, sx + px, sy + px, paint);
         }
 
-        postInvalidateDelayed(55L);
+        if (getAlpha() > 0.05f) {
+            postInvalidateDelayed(95L);
+        }
     }
 
     private void drawPixelBeamGrouped(Canvas canvas, float x0, float y0, float x1, float y1, int px, int color) {
-        int steps = Math.min(63, Math.max(16, (int) (Math.hypot(x1 - x0, y1 - y0) / (px * 1.8f))));
+        int steps = Math.min(47, Math.max(14, (int) (Math.hypot(x1 - x0, y1 - y0) / (px * 2.2f))));
         int off = 0;
         for (int i = 0; i <= steps; i++) {
             float p = i / (float) steps;

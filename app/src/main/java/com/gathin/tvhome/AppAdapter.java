@@ -510,8 +510,10 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 if (h.card instanceof ViewGroup) ((ViewGroup) h.card).setClipChildren(false);
                 if (h.itemView instanceof ViewGroup) ((ViewGroup) h.itemView).setClipChildren(false);
                 Drawable fg = h.card.getForeground();
-                if (!(fg instanceof GiftWrapDrawable)) {
-                    h.card.setForeground(new GiftWrapDrawable(d, holidayGiftMode == 2));
+                boolean wantGrinch = (holidayGiftMode == 2);
+                if (!(fg instanceof GiftWrapDrawable) || ((GiftWrapDrawable) fg).isGrinchTheme() != wantGrinch) {
+                    h.card.setForeground(new GiftWrapDrawable(d, wantGrinch));
+                    h.card.invalidate();
                 }
             } else if (h.card.getForeground() != null) {
                 h.card.setForeground(null);

@@ -33,6 +33,7 @@ public final class LauncherSettingsActivity extends Activity {
     private static final String[] CLOCK_FORMATS = {"system", "12", "24"};
     private final TextView[] clockChoices = new TextView[CLOCK_FORMATS.length];
     private TextView wallpaperChoice;
+    private TextView weatherCityChoice;
     private TextView animationsChoice;
     private TextView advancedChoice;
     private TextView followThemeChoice;
@@ -96,6 +97,8 @@ int[] clockIds = {R.id.clockSystem, R.id.clock12, R.id.clock24};
         }
         wallpaperChoice = findViewById(R.id.wallpaperChoice);
         wallpaperChoice.setOnClickListener(v -> showWallpaperPicker());
+        weatherCityChoice = findViewById(R.id.weatherCityChoice);
+        weatherCityChoice.setOnClickListener(v -> showWeatherCityPicker());
         animationsChoice = findViewById(R.id.animationsChoice);
         animationsChoice.setOnClickListener(v -> {
             animations = !animations;
@@ -146,6 +149,120 @@ int[] clockIds = {R.id.clockSystem, R.id.clock12, R.id.clock24};
         LinearLayout row = (LinearLayout) views[0].getParent();
         row.removeAllViews();
         for (int i = views.length - 1; i >= 0; i--) row.addView(views[i]);
+    }
+
+    private static final String[][] PRESET_CITIES = {
+            {"Томск", "56.4977", "84.9744"},
+            {"Москва", "55.7558", "37.6173"},
+            {"Санкт-Петербург", "59.9343", "30.3351"},
+            {"Новосибирск", "55.0084", "82.9357"},
+            {"Екатеринбург", "56.8389", "60.6057"},
+            {"Казань", "55.7961", "49.1064"},
+            {"Нижний Новгород", "56.3269", "44.0059"},
+            {"Челябинск", "55.1644", "61.4368"},
+            {"Самара", "53.1959", "50.1002"},
+            {"Омск", "54.9885", "73.3242"},
+            {"Ростов-на-Дону", "47.2357", "39.7015"},
+            {"Уфа", "54.7388", "55.9721"},
+            {"Красноярск", "56.0153", "92.8932"},
+            {"Воронеж", "51.6720", "39.1843"},
+            {"Пермь", "58.0105", "56.2502"},
+            {"Волгоград", "48.7080", "44.5133"},
+            {"Краснодар", "45.0355", "38.9753"},
+            {"Тюмень", "57.1522", "65.5272"},
+            {"Иркутск", "52.2869", "104.3050"},
+            {"Владивосток", "43.1155", "131.8855"},
+            {"Минск", "53.9006", "27.5590"},
+            {"Алматы", "43.2389", "76.8897"},
+            {"Астана", "51.1694", "71.4491"}
+    };
+
+    private void saveWeatherCity(String name, String lat, String lon) {
+        choices.edit()
+                .putString("weather_city_name", name)
+                .putString("weather_city_lat", lat)
+                .putString("weather_city_lon", lon)
+                .apply();
+        changed();
+        refresh();
+        Toast.makeText(this, "Город погоды: " + name, Toast.LENGTH_SHORT).show();
+    }
+
+    private void showWeatherCityPicker() {
+        String current = choices.getString("weather_city_name", "Томск");
+        String[] labels = new String[PRESET_CITIES.length + 1];
+        int checked = -1;
+        for (int i = 0; i < PRESET_CITIES.length; i++) {
+            labels[i] = PRESET_CITIES[i][0];
+            if (PRESET_CITIES[i][0].equalsIgnoreCase(current)) checked = i;
+        }
+        labels[PRESET_CITIES.length] = "Другой город (ввести название)...";
+
+        new AlertDialog.Builder(this)
+                .setTitle("Город для погоды")
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    if (which == PRESET_CITIES.length) {
+                        showCustomCityDialog();
+                    } else {
+                        saveWeatherCity(PRESET_CITIES[which][0], PRESET_CITIES[which][1], PRESET_CITIES[which][2]);
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showCustomCityDialog() {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setHint("Например: Сочи или Калининград");
+        input.setSingleLine(true);
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(input);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Введите название города")
+                .setView(box)
+                .setPositiveButton("Найти", (dialog, which) -> {
+                    String query = input.getText() != null ? input.getText().toString().trim() : "";
+                    if (query.isEmpty()) return;
+                    searchAndSaveCity(query);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void searchAndSaveCity(String query) {
+        new Thread(() -> {
+            try {
+                String encoded = java.net.URLEncoder.encode(query, "UTF-8");
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
+                        "https://geocoding-api.open-meteo.com/v1/search?name=" + encoded + "&count=1&language=ru&format=json"
+                ).openConnection();
+                c.setConnectTimeout(10000);
+                c.setReadTimeout(10000);
+                java.io.BufferedReader r = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(c.getInputStream(), "UTF-8"));
+                StringBuilder sb = new StringBuilder();
+                String ln;
+                while ((ln = r.readLine()) != null) sb.append(ln);
+                r.close();
+                org.json.JSONObject rootJson = new org.json.JSONObject(sb.toString());
+                org.json.JSONArray results = rootJson.optJSONArray("results");
+                if (results != null && results.length() > 0) {
+                    org.json.JSONObject first = results.getJSONObject(0);
+                    String resolvedName = first.optString("name", query);
+                    String lat = String.valueOf(first.getDouble("latitude"));
+                    String lon = String.valueOf(first.getDouble("longitude"));
+                    runOnUiThread(() -> saveWeatherCity(resolvedName, lat, lon));
+                } else {
+                    runOnUiThread(() -> Toast.makeText(this, "Город не найден: " + query, Toast.LENGTH_LONG).show());
+                }
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(this, "Ошибка поиска города (проверьте сеть)", Toast.LENGTH_LONG).show());
+            }
+        }, "city-search").start();
     }
 
     private void showWallpaperPicker() {
@@ -275,6 +392,8 @@ for (int i = 0; i < clockChoices.length; i++) {
                 "none".equals(wallpaperCurrent) ? getString(R.string.wallpaper_none)
                         : wallpaperCurrent != null ? wallpaperCurrent
                         : getString(R.string.wallpaper_theme_default)));
+        String cityName = choices.getString("weather_city_name", "Томск");
+        weatherCityChoice.setText("Город для погоды: " + cityName);
         openOnStartChoice.setText(getString(R.string.open_on_start_state, openOnStartLabel()));
         followThemeChoice.setSelected(!hasOnTvChoices());
     }

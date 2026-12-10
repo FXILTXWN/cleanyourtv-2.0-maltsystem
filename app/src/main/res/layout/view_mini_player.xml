@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/spotifyMiniPlayer"
+    android:layout_width="wrap_content"
+    android:layout_height="62dp"
+    android:layout_gravity="top|end"
+    android:layout_marginEnd="68dp"
+    android:background="@drawable/apple_player_bg"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="9dp"
+    android:paddingEnd="10dp"
+    android:visibility="gone"
+    android:alpha="0">
+
+    <LinearLayout
+        android:id="@+id/playerTrackArea"
+        android:layout_width="wrap_content"
+        android:layout_height="46dp"
+        android:background="@drawable/apple_player_info_bg"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="2dp"
+        android:paddingEnd="8dp">
+
+        <ImageView
+            android:id="@+id/playerArt"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:scaleType="centerCrop"
+            android:importantForAccessibility="no" />
+
+        <LinearLayout
+            android:layout_width="138dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/playerTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@string/font_medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:textColor="#F5FFFFFF"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/playerArtist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:fontFamily="@string/font_regular"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:textColor="#99FFFFFF"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/btnPlayerPrev"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginStart="4dp"
+        android:background="@drawable/apple_player_btn_bg"
+        android:contentDescription="Предыдущий трек"
+        android:focusable="true"
+        android:padding="7dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_media_prev" />
+
+    <ImageButton
+        android:id="@+id/btnPlayerPlayPause"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginStart="6dp"
+        android:background="@drawable/apple_player_btn_bg"
+        android:contentDescription="Пауза или воспроизведение"
+        android:focusable="true"
+        android:padding="8dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_media_play" />
+
+    <ImageButton
+        android:id="@+id/btnPlayerNext"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginStart="6dp"
+        android:background="@drawable/apple_player_btn_bg"
+        android:contentDescription="Следующий трек"
+        android:focusable="true"
+        android:padding="7dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_media_next" />
+</LinearLayout>

@@ -8,12 +8,11 @@ import android.view.View;
 
 import java.util.Random;
 
-/** Lightweight continuous pixel-art snowfall overlay (~42 FPS, never freezes on scroll). */
+/** Lightweight continuous pixel-art snowfall overlay (60 FPS VSYNC). */
 final class PixelSnowView extends View {
     private static final int FLAKE_COUNT = 46;
     private static final int TIERS = 3;
     private static final int[] TIER_ALPHA = {230, 180, 125};
-    private static final long FRAME_DELAY_MS = 24L;
 
     private final Paint paint = new Paint();
     private final float density;
@@ -65,7 +64,7 @@ final class PixelSnowView extends View {
         super.onVisibilityChanged(changedView, visibility);
         if (visibility == View.VISIBLE) {
             lastTickMs = SystemClock.uptimeMillis();
-            postInvalidateDelayed(FRAME_DELAY_MS);
+            postInvalidateOnAnimation();
         }
     }
 
@@ -80,7 +79,7 @@ final class PixelSnowView extends View {
         long now = SystemClock.uptimeMillis();
         float rawDt = (now - lastTickMs) / 1000f;
         lastTickMs = now;
-        float dt = (rawDt <= 0f || rawDt > 0.12f) ? 0.024f : rawDt;
+        float dt = (rawDt <= 0f || rawDt > 0.12f) ? 0.0167f : rawDt;
 
         int[] idx = {0, 0, 0};
 
@@ -117,6 +116,6 @@ final class PixelSnowView extends View {
                 }
             }
         }
-        postInvalidateDelayed(FRAME_DELAY_MS);
+        postInvalidateOnAnimation();
     }
 }

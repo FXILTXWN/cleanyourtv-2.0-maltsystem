@@ -55,8 +55,64 @@ final class TopBarFrostView extends View {
     private final int[] cachedH;
     private final int[] targetLoc = new int[2];
     private final int[] rootLoc = new int[2];
+    private static final long GARLAND_TICK_MS = 650L;
     private boolean vpnActive;
+    private boolean garlandScheduled;
     private float lastSignature = -1f;
+    private final android.graphics.Rect dirtyVpn = new android.graphics.Rect();
+    private final Runnable garlandTicker = new Runnable() {
+        @Override
+        public void run() {
+            garlandScheduled = false;
+            if (!vpnActive || getVisibility() != View.VISIBLE || !isAttachedToWindow()) return;
+            if (vpnBtn != null && vpnBtn.getVisibility() == View.VISIBLE && vpnBtn.getWidth() > 0) {
+                vpnBtn.getLocationInWindow(targetLoc);
+                root.getLocationInWindow(rootLoc);
+                int pad = Math.round(12 * density);
+                int l = targetLoc[0] - rootLoc[0] - pad;
+                int t = targetLoc[1] - rootLoc[1] - pad;
+                int r = l + Math.round(vpnBtn.getWidth() * vpnBtn.getScaleX()) + pad * 2;
+                int b = t + Math.round(vpnBtn.getHeight() * vpnBtn.getScaleY()) + pad * 2;
+                dirtyVpn.set(l, t, r, b);
+                invalidate(dirtyVpn);
+            } else {
+                invalidate();
+            }
+            scheduleGarlandTick();
+        }
+    };
+
+    private void scheduleGarlandTick() {
+        if (garlandScheduled || !vpnActive || getVisibility() != View.VISIBLE || !isAttachedToWindow()) return;
+        garlandScheduled = true;
+        postDelayed(garlandTicker, GARLAND_TICK_MS);
+    }
+
+    private void cancelGarlandTick() {
+        if (garlandScheduled) {
+            removeCallbacks(garlandTicker);
+            garlandScheduled = false;
+        }
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (vpnActive && getVisibility() == View.VISIBLE) scheduleGarlandTick();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        cancelGarlandTick();
+        super.onDetachedFromWindow();
+    }
+
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility == View.VISIBLE && vpnActive) scheduleGarlandTick();
+        else cancelGarlandTick();
+    }
 
     TopBarFrostView(Context context, View root, View vpnBtn, View... targets) {
         super(context);
@@ -80,6 +136,8 @@ final class TopBarFrostView extends View {
         if (this.vpnActive != active) {
             this.vpnActive = active;
             lastSignature = -1f;
+            if (active) scheduleGarlandTick();
+            else cancelGarlandTick();
             invalidate();
         }
     }
@@ -91,7 +149,8 @@ final class TopBarFrostView extends View {
             View btn = targets[i];
             if (btn == null) continue;
             float a = effectiveAlpha(btn);
-            sig += a * (i + 1) * 100f + btn.getTranslationY() + btn.getTop();
+            sig += a * (i + 1) * 100f + btn.getTranslationY() + btn.getTop()
+                    + btn.getWidth() * 13f + btn.getScaleX() * 57f + btn.getScaleY() * 71f;
         }
         if (Math.abs(sig - lastSignature) > 0.05f) {
             lastSignature = sig;
@@ -180,14 +239,33 @@ final class TopBarFrostView extends View {
                 idx++;
 
                 int baseX = col * px;
-                for (int r = 0; r < sprite.length; r++) {
-                    for (int sc = 0; sc < sprite[r].length; sc++) {
+                for (int sc = 0; sc < sprite[0].length; sc++) {
+                    int x0 = baseX + sc * px;
+                    float cx = x0 + px * 0.5f;
+                    // Вычисляем нижнюю границу скруглённого контура кнопки в точке cx
+                    float bottomY = h;
+                    if (cx < cornerR) {
+                        float dx = cornerR - cx;
+                        bottomY = (h - cornerR) + (float) Math.sqrt(Math.max(0f, cornerR * cornerR - dx * dx));
+                    } else if (cx > w - cornerR) {
+                        float dx = cx - (w - cornerR);
+                        bottomY = (h - cornerR) + (float) Math.sqrt(Math.max(0f, cornerR * cornerR - dx * dx));
+                    }
+                    int startY = Math.min(h, Math.round(bottomY / px) * px);
+                    // Заполняем стык между дугой кнопки и линией h, чтобы не было зазора
+                    int topV = sprite[0][sc];
+                    if (topV != 0) {
+                        p.setColor(topV == 1 ? 0xD98ACCEB : (topV == 2 ? 0xE6BDE8FC : 0xF7FFFFFF));
+                        for (int fillY = startY; fillY < h; fillY += px) {
+                            c.drawRect(x0, fillY, x0 + px, fillY + px, p);
+                        }
+                    }
+                    for (int r = 0; r < sprite.length; r++) {
                         int v = sprite[r][sc];
                         if (v == 0) continue;
                         if (v == 1) p.setColor(0xD98ACCEB);
                         else if (v == 2) p.setColor(0xE6BDE8FC);
                         else p.setColor(0xF7FFFFFF);
-                        int x0 = baseX + sc * px;
                         int y0 = h + r * px;
                         c.drawRect(x0, y0, x0 + px, y0 + px, p);
                     }
@@ -220,6 +298,7 @@ final class TopBarFrostView extends View {
             float sy = btn.getScaleY();
             float w = bw * sx;
             float h = bh * sy;
+            // getLocationInWindow already accounts for pivot-centered scaleX/scaleY, so left/top is the exact visual top-left
             float left = targetLoc[0] - rootLoc[0];
             float top = targetLoc[1] - rootLoc[1];
             if (top + h <= 0f) continue;
@@ -227,7 +306,7 @@ final class TopBarFrostView extends View {
             Bitmap bmp = getOrBuildFrostCache(tIdx, bw, bh, px);
             int save = canvas.save();
             canvas.translate(left, top);
-            canvas.scale(sx, sy);
+            canvas.scale(sx, sy, 0f, 0f);
             paint.setAlpha(Math.max(0, Math.min(255, Math.round(255f * alphaMul))));
             canvas.drawBitmap(bmp, 0f, 0f, paint);
             canvas.restoreToCount(save);
@@ -235,13 +314,13 @@ final class TopBarFrostView extends View {
             if (btn == vpnBtn && vpnActive) {
                 btnRect.set(left, top, left + w, top + h);
                 drawPixelRgbGarland(canvas, btnRect, Math.min(w, h) * 0.5f, px, alphaMul);
-                postInvalidateDelayed(420L);
+                scheduleGarlandTick();
             }
         }
     }
 
     private void drawPixelRgbGarland(Canvas canvas, RectF rect, float radius, int px, float alphaMul) {
-        int tick = (int) (SystemClock.uptimeMillis() / 420L);
+        int tick = (int) (SystemClock.uptimeMillis() / GARLAND_TICK_MS);
         float straight = Math.max(0f, rect.width() - 2f * radius);
         float arcLen = (float) (Math.PI * radius);
         float perimeter = 2f * straight + 2f * arcLen;

@@ -40,6 +40,7 @@ class PigView extends View {
     private boolean faceLeft;
     private boolean atlasFacesRight;
     private View anchor;
+    private View holdAnchor;
     private long hopStart;
     private float startX, startTop, curX, curTop;
 
@@ -111,6 +112,10 @@ class PigView extends View {
     protected void onDetachedFromWindow() {
         removeCallbacks(tick);
         super.onDetachedFromWindow();
+    }
+
+    void setHoldAnchor(View hold) {
+        this.holdAnchor = hold;
     }
 
     void setDiscoOnTree(boolean active, float treeX, float treeY) {
@@ -222,9 +227,16 @@ class PigView extends View {
             targetAnchor = grid;
         } else {
             View f = root.findFocus();
+            View playerBox = root.findViewById(R.id.spotifyMiniPlayer);
             tile = f != null && isInside(f, grid);
-            boolean button = f != null && !tile && (isInside(f, topButtons) || f.getId() == R.id.btnVpn);
-            if ((!tile && !button) || f.getWidth() == 0 || f.getHeight() == 0) {
+            boolean inPlayer = f != null && !tile && playerBox != null && playerBox.getVisibility() == View.VISIBLE
+                    && (f == playerBox || isInside(f, playerBox));
+            boolean button = f != null && !tile && (isInside(f, topButtons) || f.getId() == R.id.btnVpn || inPlayer);
+            if (!tile && !button && holdAnchor != null && holdAnchor.getVisibility() == View.VISIBLE) {
+                f = holdAnchor;
+                button = true;
+            }
+            if ((!tile && !button) || f == null || f.getWidth() == 0 || f.getHeight() == 0) {
                 hide();
                 return;
             }

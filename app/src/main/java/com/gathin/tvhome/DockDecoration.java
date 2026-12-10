@@ -124,6 +124,45 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
             {0, 0, 0, 0, 7, 7, 7, 7, 7, 0, 0, 0, 0}
     };
 
+    private android.graphics.Bitmap cachedTreeBmp;
+    private int cachedTreePx = -1;
+
+    private android.graphics.Bitmap getOrBuildTreeBitmap(int treePx) {
+        if (cachedTreeBmp != null && !cachedTreeBmp.isRecycled() && cachedTreePx == treePx) {
+            return cachedTreeBmp;
+        }
+        int tRows = TREE_SPRITE.length;
+        int tCols = TREE_SPRITE[0].length;
+        android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(
+                tCols * treePx, tRows * treePx, android.graphics.Bitmap.Config.ARGB_8888);
+        Canvas tcCanvas = new Canvas(bmp);
+        Paint p = new Paint();
+        p.setAntiAlias(false);
+        p.setStyle(Paint.Style.FILL);
+        for (int tr = 0; tr < tRows; tr++) {
+            for (int tc = 0; tc < tCols; tc++) {
+                int v = TREE_SPRITE[tr][tc];
+                if (v == 0) continue;
+                int rgb;
+                switch (v) {
+                    case 1: rgb = 0x0E331A; break;
+                    case 2: rgb = 0x1B6E32; break;
+                    case 3: rgb = 0x2EA84A; break;
+                    case 4: rgb = 0xFFD54F; break;
+                    case 5: rgb = 0xFF3B4E; break;
+                    case 6: rgb = 0x38C6FF; break;
+                    case 7: rgb = 0xFFFFFF; break;
+                    default: rgb = 0x6D4C41; break;
+                }
+                p.setColor(0xFF000000 | rgb);
+                tcCanvas.drawRect(tc * treePx, tr * treePx, (tc + 1) * treePx, (tr + 1) * treePx, p);
+            }
+        }
+        cachedTreeBmp = bmp;
+        cachedTreePx = treePx;
+        return bmp;
+    }
+
     private void drawDockPixelSnow(Canvas c, RectF r, float radius, float alphaMul) {
         int px = Math.max(2, Math.round(2.5f * density));
         int snowWhite = (Math.round(245 * alphaMul) << 24) | 0x00FFFFFF;
@@ -181,33 +220,16 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
             c.drawRect(ux0, baseTopY, ux0 + px, baseTopY + uShadowH, pixelSnowPaint);
         }
 
-        // Пиксельная новогодняя ёлка увеличенного размера строго по центру верхнего края панели дока
+        // Пиксельная новогодняя ёлка (кэшированная в Bitmap) по центру верхнего края панели дока
         int aInt = Math.round(255 * alphaMul);
         int treeStartX = Math.round(r.centerX() - (tCols * treePx) / 2f);
         int treeStartY = baseTopY - (tRows - 1) * treePx;
         lastTreeTopX = r.centerX();
         lastTreeTopY = treeStartY + treePx;
-        for (int tr = 0; tr < tRows; tr++) {
-            for (int tc = 0; tc < tCols; tc++) {
-                int v = TREE_SPRITE[tr][tc];
-                if (v == 0) continue;
-                int rgb;
-                switch (v) {
-                    case 1: rgb = 0x0E331A; break; // тёмно-хвойный контур
-                    case 2: rgb = 0x1B6E32; break; // тёмная хвоя
-                    case 3: rgb = 0x2EA84A; break; // светлая хвоя
-                    case 4: rgb = 0xFFD54F; break; // золотая звезда / огоньки
-                    case 5: rgb = 0xFF3B4E; break; // красный шар
-                    case 6: rgb = 0x38C6FF; break; // голубой шар
-                    case 7: rgb = 0xFFFFFF; break; // снежок на ветках и у основания
-                    default: rgb = 0x6D4C41; break; // ствол
-                }
-                pixelSnowPaint.setColor((aInt << 24) | rgb);
-                int tx = treeStartX + tc * treePx;
-                int ty = treeStartY + tr * treePx;
-                c.drawRect(tx, ty, tx + treePx, ty + treePx, pixelSnowPaint);
-            }
-        }
+        android.graphics.Bitmap treeBmp = getOrBuildTreeBitmap(treePx);
+        pixelSnowPaint.setAlpha(aInt);
+        c.drawBitmap(treeBmp, treeStartX, treeStartY, pixelSnowPaint);
+        pixelSnowPaint.setAlpha(255);
     }
 
     @Override
@@ -301,7 +323,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
             arrowPaint.setAlpha(Math.round(prevArrowAlpha * dockAlpha * pulse));
             c.drawPath(arrowPath, arrowPaint);
             arrowPaint.setAlpha(prevArrowAlpha);
-            parent.postInvalidateOnAnimation();
+            parent.postInvalidateDelayed(48L);
         }
         band.setAlpha(prevBandAlpha);
         edge.setAlpha(prevEdgeAlpha);

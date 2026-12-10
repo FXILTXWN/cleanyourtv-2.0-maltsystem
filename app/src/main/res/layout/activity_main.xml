@@ -172,6 +172,8 @@
             android:visibility="gone" />
     </LinearLayout>
 
+    <include layout="@layout/view_mini_player" />
+
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"

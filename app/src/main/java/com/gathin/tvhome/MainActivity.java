@@ -150,6 +150,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private android.view.TextureView ambientVideoView;
     private android.media.MediaPlayer ambientMediaPlayer;
     private TextView heroName;
+    private SpotifyMiniPlayer spotifyPlayer;
     /** The top shelf: heroName, plus the cinematic shelf's "Last opened" line and dock position dots. */
     private View hero;
     private TextView heroMeta;
@@ -197,20 +198,31 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private TextView greeting;
 
     private TextView weatherLine;
-    private boolean weatherStarted;
+    private Thread weatherThread;
+    private String activeWeatherCityKey = "";
 
-    /** \u041f\u043e\u0433\u043e\u0434\u0430 \u0434\u043b\u044f \u0422\u043e\u043c\u0441\u043a\u0430: \u0440\u0430\u0437 \u0432 30 \u043c\u0438\u043d\u0443\u0442, \u043f\u0440\u0438 \u043e\u0448\u0438\u0431\u043a\u0435 \u0447\u0435\u0440\u0435\u0437 5; \u0431\u0435\u0437 \u0441\u0435\u0442\u0438 \u0441\u0442\u0440\u043e\u043a\u0430 \u043e\u0441\u0442\u0430\u0451\u0442\u0441\u044f \u0441\u043a\u0440\u044b\u0442\u043e\u0439. */
+    /** Погода для выбранного города: раз в 30 минут, при ошибке через 5; мгновенно перезапускается при смене города. */
     private void startWeather() {
-        if (weatherStarted) return;
         weatherLine = findViewById(R.id.weatherLine);
         if (weatherLine == null) return;
-        weatherStarted = true;
+        SharedPreferences prefs = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
+        final String cityName = prefs.getString("weather_city_name", "Томск");
+        final String lat = prefs.getString("weather_city_lat", "56.4977");
+        final String lon = prefs.getString("weather_city_lon", "84.9744");
+        String cityKey = cityName + "|" + lat + "|" + lon;
+        if (weatherThread != null && weatherThread.isAlive() && cityKey.equals(activeWeatherCityKey)) {
+            return;
+        }
+        activeWeatherCityKey = cityKey;
+        if (weatherThread != null) {
+            weatherThread.interrupt();
+        }
         Thread t = new Thread(() -> {
-            while (!isDestroyed()) {
+            while (!isDestroyed() && !Thread.currentThread().isInterrupted()) {
                 long wait = 5 * 60 * 1000L;
                 try {
                     java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
-                            "https://api.open-meteo.com/v1/forecast?latitude=56.4977&longitude=84.9744"
+                            "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
                             + "&current=temperature_2m,weather_code&timezone=auto").openConnection();
                     c.setConnectTimeout(10000);
                     c.setReadTimeout(10000);
@@ -225,7 +237,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     int wcode = cur.getInt("weather_code");
                     String sign = temp < 0 ? "\u2212" : (temp > 0 ? "+" : "");
                     String desc = weatherText(wcode);
-                    String text = "\u0422\u043e\u043c\u0441\u043a \u00b7 " + sign + Math.abs(temp) + "\u00b0" + (desc.isEmpty() ? "" : " \u00b7 " + desc);
+                    String text = cityName + " \u00b7 " + sign + Math.abs(temp) + "\u00b0" + (desc.isEmpty() ? "" : " \u00b7 " + desc);
                     int iconRes = weatherIcon(wcode);
                     runOnUiThread(() -> {
                         weatherLine.setCompoundDrawablesRelativeWithIntrinsicBounds(iconRes, 0, 0, 0);
@@ -234,7 +246,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     });
                     wait = 30 * 60 * 1000L;
                 } catch (Exception e) {
-                    // \u043d\u0435\u0442 \u0441\u0435\u0442\u0438 \u0438\u043b\u0438 \u0441\u0442\u0440\u0430\u043d\u043d\u044b\u0439 \u043e\u0442\u0432\u0435\u0442: \u043e\u0441\u0442\u0430\u0432\u043b\u044f\u0435\u043c \u043f\u0440\u0435\u0436\u043d\u044e\u044e \u0441\u0442\u0440\u043e\u043a\u0443 \u0438 \u043f\u043e\u0432\u0442\u043e\u0440\u044f\u0435\u043c \u043f\u043e\u0437\u0436\u0435
+                    // нет сети или странный ответ: оставляем прежнюю строку и повторяем позже
                 }
                 try {
                     Thread.sleep(wait);
@@ -244,6 +256,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
         }, "weather");
         t.setDaemon(true);
+        weatherThread = t;
         t.start();
     }
 
@@ -617,6 +630,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         ambientVideoView = findViewById(R.id.ambientVideo);
         setupAmbientVideoWallpaper();
         heroName = findViewById(R.id.heroName);
+        spotifyPlayer = new SpotifyMiniPlayer(this, root);
         hero = findViewById(R.id.hero);
         // The hero is now a group (name, and the cinematic lines): without this every fade of the default
         // shelf would render it through an offscreen buffer first, as the glow above notes.
@@ -852,6 +866,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (singleRow && !cfg.alwaysShowNames) want += (int) (29 * density);
             if (grid.getPaddingTop() != want) {
                 grid.setPadding(grid.getPaddingLeft(), want, grid.getPaddingRight(), grid.getPaddingBottom());
+                if (spotifyPlayer != null) spotifyPlayer.updateDockAnchorY(grid.getTop() + want + 6f * density);
                 // A vertical grid parks the dock on the new padding line by scrolling (onTileFocused); a sideways
                 // row cannot scroll vertically, and the layout request made from inside this layout pass is
                 // dropped, so lay the row out again on the next frame. The glass and the title were placed for the
@@ -895,6 +910,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     float targetAlpha = 1f - progress;
                     topHeaderContainer.setAlpha(targetAlpha);
                     topHeaderContainer.setTranslationY(headerHideShift * progress);
+                    if (spotifyPlayer != null) {
+                        spotifyPlayer.setScrollFade(progress, headerHideShift * progress);
+                    }
                 }
                 if (dockDecoration != null) rv.invalidate();
             }
@@ -1059,7 +1077,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP) return true;
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                // Back to the dock tile Up came from, not wherever the focus finder lands.
+                int id = v.getId();
+                boolean rightPill = id == R.id.btnCustomize || id == R.id.btnVpn || id == R.id.btnReorder
+                        || id == R.id.btnLibraryTop || id == R.id.btnSettings || id == R.id.btnHolidayParty;
+                if (rightPill && spotifyPlayer != null && spotifyPlayer.isVisible()) {
+                    View pf = spotifyPlayer.firstFocusableView();
+                    if (pf != null && pf.requestFocus()) return true;
+                }
                 focusTile(singleRow ? lastFocused : lastFocused % COLUMNS);
                 return true;
             }
@@ -1085,7 +1109,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             for (View button : pills) {
                 button.setOnFocusChangeListener((view, focused) -> view.animate()
                         .scaleX(focused ? 1.04f : 1f).scaleY(focused ? 1.04f : 1f)
-                        .setDuration(reducedMotion ? Motion.REDUCED_MS : 160).start());
+                        .setDuration(reducedMotion ? Motion.REDUCED_MS : 160)
+                        .setUpdateListener(a -> {
+                            if (topBarFrost != null && topBarFrost.getVisibility() == View.VISIBLE) {
+                                int dirtyBottom = Math.max(view.getBottom() + Math.round(28 * density), Math.round(96 * density));
+                                topBarFrost.invalidate(0, 0, topBarFrost.getWidth(), dirtyBottom);
+                            }
+                        }).start());
             }
         }
         if (festive) applyFestiveSkin((TextView) btnInputs, (TextView) btnSettings);
@@ -1235,6 +1265,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onStart();
         stopped = false;
         started = true;
+        if (spotifyPlayer != null) spotifyPlayer.start();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(timeReceiver, timeFilter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -1490,6 +1521,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // Nothing of ours stays on screen over another app; an undecided prompt simply returns next time.
         if (cardPrompt != null) cardPrompt.dismiss();
         if (appLibrary != null) appLibrary.close();
+        dismissInlineCustomizeMenu();
         if (openPopup != null) openPopup.dismiss();
     }
 
@@ -1497,6 +1529,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onStop() {
         super.onStop();
         started = false;
+        if (spotifyPlayer != null) spotifyPlayer.stop();
         unregisterReceiver(timeReceiver);
         clockRefresh.stop();
         handler.removeCallbacks(clockCheck);
@@ -1615,15 +1648,51 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (resumed && event.getKeyCode() >= 1000 && RemoteKeys.handle(this, event, homeAppKeys.get(event.getKeyCode()),
                 homeHoldAppKeys.get(event.getKeyCode()))) return true;
         if (handleSettingsKey(event)) return true;
-        if (holdOk(event)) return true;
-        if (holidayDiscoActive && openPopup == null && cardPrompt == null && !reordering
-                && (event.getKeyCode() == KeyEvent.KEYCODE_BACK || event.getKeyCode() == KeyEvent.KEYCODE_ESCAPE)) {
-            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
-                holidayDiscoActive = false;
-                updateHolidayTheme();
+        if (spotifyPlayer != null && spotifyPlayer.isVisible() && event.getAction() == KeyEvent.ACTION_DOWN) {
+            View cur = getCurrentFocus();
+            View playerBox = findViewById(R.id.spotifyMiniPlayer);
+            if (cur != null && playerBox != null && (cur == playerBox || cur.getParent() == playerBox || (cur.getParent() != null && cur.getParent().getParent() == playerBox))) {
+                if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    focusTile(Math.min(COLUMNS - 1, Math.max(0, adapter.appCount() - 1)));
+                    return true;
+                }
+                if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) {
+                    View topTarget = btnCustomize != null && btnCustomize.getVisibility() == View.VISIBLE ? btnCustomize : findViewById(R.id.btnSettings);
+                    if (topTarget != null && topTarget.requestFocus()) return true;
+                }
             }
-            return true;
         }
+        if (isInlineCustomizeMenuOpen()) {
+            int code = event.getKeyCode();
+            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                    dismissInlineCustomizeMenu();
+                }
+                return true;
+            }
+        }
+        if (holidayDiscoActive && openPopup == null && cardPrompt == null && !reordering) {
+            int code = event.getKeyCode();
+            boolean exitKey = code == KeyEvent.KEYCODE_BACK
+                    || code == KeyEvent.KEYCODE_ESCAPE
+                    || code == KeyEvent.KEYCODE_DPAD_CENTER
+                    || code == KeyEvent.KEYCODE_ENTER
+                    || code == KeyEvent.KEYCODE_NUMPAD_ENTER;
+            if (exitKey) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                    holidayDiscoActive = false;
+                    updateHolidayTheme();
+                }
+                return true;
+            }
+            if (code != KeyEvent.KEYCODE_VOLUME_UP
+                    && code != KeyEvent.KEYCODE_VOLUME_DOWN
+                    && code != KeyEvent.KEYCODE_VOLUME_MUTE
+                    && code != KeyEvent.KEYCODE_POWER) {
+                return true;
+            }
+        }
+        if (holdOk(event)) return true;
         if (tileMenuEnabled && !reordering && openPopup == null && cardPrompt == null
                 && event.getKeyCode() == KeyEvent.KEYCODE_MENU) {
             int position = focusedTilePosition();
@@ -1941,7 +2010,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             @Override
             public void run() {
                 if ((grid.hasPendingAdapterUpdates() || grid.isLayoutRequested()) && ++frames < 10) {
-                    grid.postOnAnimation(this);
+                    grid.postDelayed(this, 32L);
                     return;
                 }
                 focusTile(pos);
@@ -2111,6 +2180,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         String label = adapter.labelAt(position);
         int color = adapter.ambientColorAt(position);
         float y = dockTopInRoot - 14 * density - 26 * density - hero.getHeight();
+        if (spotifyPlayer != null) spotifyPlayer.updateDockAnchorY(dockTopInRoot);
         boolean changed = !label.contentEquals(heroName.getText());
         if (cinematic && heroArtAlpha > 0f) showHeroArt(position);
 
@@ -2588,6 +2658,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * name above the dock does not show (every grid tile has its name underneath).
      */
     private void showGlowOnly(int position) {
+        if (spotifyPlayer != null && grid != null) {
+            spotifyPlayer.updateDockAnchorY(grid.getTop() + grid.getPaddingTop() + 6f * density);
+        }
         int color = adapter.ambientColorAt(position);
         hero.animate().cancel();
         hero.setAlpha(0f);
@@ -2821,9 +2894,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         int count = adapter.appCount();
         int target;
         if (singleRow) {
-            // One row: Up leaves for the top bar, Down has nowhere to go, and Left/Right walk the whole row,
-            // stopping at its two ends (the default focus search scrolls the row to the next tile).
-            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) return false;
+            // One row: Up goes to the mini-player first if visible, then to the top bar.
+            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                if (spotifyPlayer != null && spotifyPlayer.isVisible()) {
+                    View pf = spotifyPlayer.firstFocusableView();
+                    if (pf != null && pf.requestFocus()) {
+                        grid.playSoundEffect(SoundEffectConstants.NAVIGATION_UP);
+                        return true;
+                    }
+                }
+                return false;
+            }
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) return true;
             boolean forward = rtlAppGrid ? keyCode == KeyEvent.KEYCODE_DPAD_LEFT : keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
             int last = adapter.focusablePosition(count - 1);
@@ -2847,7 +2928,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     rtlAppGrid, keyCode == KeyEvent.KEYCODE_DPAD_LEFT);
         }
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-            if (position < COLUMNS) return false;          // dock row: let focus move to the top bar
+            if (position < COLUMNS) {
+                if (spotifyPlayer != null && spotifyPlayer.isVisible()) {
+                    View pf = spotifyPlayer.firstFocusableView();
+                    if (pf != null && pf.requestFocus()) {
+                        grid.playSoundEffect(SoundEffectConstants.NAVIGATION_UP);
+                        return true;
+                    }
+                }
+                return false;          // dock row: let focus move to the top bar
+            }
             target = position - COLUMNS;
         } else {
             int lastRowStart = ((count - 1) / COLUMNS) * COLUMNS;
@@ -3365,7 +3455,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         } catch (Exception ignored) {
         }
         // With a VPN app configured, a VPN that is down matters too: show a red "VPN off" capsule then.
-        boolean vpnDown = !vpn && online && !vpnApp.isEmpty();
+        boolean vpnDown = !vpn && online && resolveVpnPackage() != null;
         if (vpnPill) updateVpnPill(vpn);
         if ((vpn || vpnDown) && !vpnPill) {
             // Network name, then the green lock-and-VPN (or red "VPN off") capsule drawn in place of the word.
@@ -3533,34 +3623,229 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /** \u041a\u0438\u0441\u0442\u043e\u0447\u043a\u0430: \u0432\u044b\u043f\u0430\u0434\u0430\u044e\u0449\u0438\u0439 \u0441\u043f\u0438\u0441\u043e\u043a \u043a\u0430\u0441\u0442\u043e\u043c\u0438\u0437\u0430\u0446\u0438\u0438. */
-    private void showCustomizeMenu() {
-        View anchor = findViewById(R.id.btnCustomize);
-        View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
-        panel.setBackgroundResource(R.drawable.glass_panel_clear);
-        LinearLayout rows = panel.findViewById(R.id.rows);
-        PopupWindow popup = glassPopup(panel, (int) (260 * density));
-        popup.setOnDismissListener(() -> {
-            if (openPopup == popup) openPopup = null;
-            if (petPanel != null && petPanel.isShowing()) petPanel.dismiss();
-        });
-        addInputRow(rows, popup, R.drawable.ic_menu_reorder, "\u0420\u0430\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0430 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0439", -1, this::toggleReorder);
-        addInputRow(rows, popup, R.drawable.ic_menu_settings, "\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u043b\u0430\u0443\u043d\u0447\u0435\u0440\u0430", -1,
-                () -> startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST));
-        addInputRow(rows, popup, R.drawable.ic_menu_clean, "\u041e\u0447\u0438\u0441\u0442\u0438\u0442\u044c \u043f\u0430\u043c\u044f\u0442\u044c", -1, this::cleanBackgroundApps);
-        View petRow = addInputRow(rows, popup, R.drawable.ic_menu_paw, "\u041f\u0438\u0442\u043e\u043c\u0435\u0446", -1, () -> { });
-        petRow.setOnClickListener(v -> showPetPanel(petRow, popup));
-        addInputRow(rows, popup, R.drawable.ic_menu_sleep, "\u0423\u0441\u044b\u043f\u0438\u0442\u044c \u043f\u0440\u0438\u0441\u0442\u0430\u0432\u043a\u0443", -1, this::sleepBox);
-        panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-        popup.setWidth(Math.max((int) (260 * density), Math.min(panel.getMeasuredWidth(), (int) (360 * density))));
-        dropIn(popup, panel, anchor, Gravity.END);
-        rows.getChildAt(0).requestFocus();
+    private FrameLayout inlineCustomizeOverlay;
+    private View inlineCustomizePanel;
+    private LinearLayout inlineCustomizeRows;
+
+    private boolean isInlineCustomizeMenuOpen() {
+        return inlineCustomizeOverlay != null && inlineCustomizeOverlay.getVisibility() == View.VISIBLE;
     }
 
-    private void sleepBox() {
-        if (!HomeKeyService.lockScreen()) {
-            Toast.makeText(this, "\u0414\u043b\u044f \u0441\u043d\u0430 \u0432\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u043f\u043e\u043c\u043e\u0449\u043d\u0438\u043a \u043a\u043d\u043e\u043f\u043e\u043a \u043b\u0430\u0443\u043d\u0447\u0435\u0440\u0430 \u0432 \u0421\u043f\u0435\u0446\u0438\u0430\u043b\u044c\u043d\u044b\u0445 \u0432\u043e\u0437\u043c\u043e\u0436\u043d\u043e\u0441\u0442\u044f\u0445",
-                    Toast.LENGTH_LONG).show();
+    private boolean dismissInlineCustomizeMenu() {
+        if (!isInlineCustomizeMenuOpen()) return false;
+        if (petPanel != null && petPanel.isShowing()) petPanel.dismiss();
+        if (powerPanel != null && powerPanel.isShowing()) powerPanel.dismiss();
+        inlineCustomizePanel.animate().cancel();
+        inlineCustomizeOverlay.setVisibility(View.GONE);
+        if (btnCustomize != null) btnCustomize.requestFocus();
+        if (pig != null) pig.setHoldAnchor(null);
+        return true;
+    }
+
+    private View addInlineMenuRow(LinearLayout rows, int iconRes, String title, Runnable action) {
+        View row = getLayoutInflater().inflate(R.layout.item_input, rows, false);
+        ((ImageView) row.findViewById(R.id.icon)).setImageResource(iconRes);
+        ((TextView) row.findViewById(R.id.title)).setText(title);
+        row.findViewById(R.id.status).setVisibility(View.GONE);
+        row.findViewById(R.id.dot).setVisibility(View.GONE);
+        row.setOnClickListener(v -> {
+            dismissInlineCustomizeMenu();
+            action.run();
+        });
+        rows.addView(row);
+        return row;
+    }
+
+    private void ensureInlineCustomizeOverlay() {
+        if (inlineCustomizeOverlay != null) return;
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setClickable(true);
+        overlay.setFocusable(false);
+        overlay.setVisibility(View.GONE);
+        overlay.setOnClickListener(v -> dismissInlineCustomizeMenu());
+
+        View panel = getLayoutInflater().inflate(R.layout.popup_inputs, overlay, false);
+        panel.setBackgroundResource(R.drawable.glass_panel_clear);
+        LinearLayout rows = panel.findViewById(R.id.rows);
+
+        PopupWindow dummyPopup = new PopupWindow(panel, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false) {
+            @Override
+            public void dismiss() {
+                dismissInlineCustomizeMenu();
+            }
+        };
+
+        addInlineMenuRow(rows, R.drawable.ic_menu_reorder, "\u0420\u0430\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0430 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0439", this::toggleReorder);
+        addInlineMenuRow(rows, R.drawable.ic_menu_settings, "\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u043b\u0430\u0443\u043d\u0447\u0435\u0440\u0430",
+                () -> startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST));
+        addInlineMenuRow(rows, R.drawable.ic_menu_clean, "\u041e\u0447\u0438\u0441\u0442\u0438\u0442\u044c \u043f\u0430\u043c\u044f\u0442\u044c", this::cleanBackgroundApps);
+        View petRow = addInlineMenuRow(rows, R.drawable.ic_menu_paw, "\u041f\u0438\u0442\u043e\u043c\u0435\u0446", () -> { });
+        petRow.setOnClickListener(v -> showPetPanel(petRow, dummyPopup));
+        View powerRow = addInlineMenuRow(rows, R.drawable.ic_menu_sleep, "\u041f\u0438\u0442\u0430\u043d\u0438\u0435", () -> { });
+        powerRow.setOnClickListener(v -> showPowerPanel(powerRow, dummyPopup));
+
+        panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        int menuW = Math.max((int) (260 * density), Math.min(panel.getMeasuredWidth(), (int) (360 * density)));
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(menuW, ViewGroup.LayoutParams.WRAP_CONTENT);
+        overlay.addView(panel, lp);
+
+        inlineCustomizeOverlay = overlay;
+        inlineCustomizePanel = panel;
+        inlineCustomizeRows = rows;
+        root.addView(overlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void showCustomizeMenu() {
+        if (dismissInlineCustomizeMenu()) return;
+        if (openPopup != null) openPopup.dismiss();
+        ensureInlineCustomizeOverlay();
+
+        View anchor = findViewById(R.id.btnCustomize);
+        int[] anchorLoc = new int[2];
+        int[] rootLoc = new int[2];
+        anchor.getLocationInWindow(anchorLoc);
+        root.getLocationInWindow(rootLoc);
+        int anchorRight = anchorLoc[0] - rootLoc[0] + anchor.getWidth();
+        int anchorBottom = anchorLoc[1] - rootLoc[1] + anchor.getHeight();
+
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) inlineCustomizePanel.getLayoutParams();
+        int menuW = lp.width;
+        lp.leftMargin = Math.max((int) (12 * density), anchorRight - menuW);
+        lp.topMargin = anchorBottom + (int) (10 * density);
+        inlineCustomizePanel.setLayoutParams(lp);
+
+        if (pig != null) pig.setHoldAnchor(anchor);
+        inlineCustomizeOverlay.setVisibility(View.VISIBLE);
+        inlineCustomizeOverlay.bringToFront();
+
+        inlineCustomizePanel.animate().cancel();
+        inlineCustomizePanel.setAlpha(0f);
+        inlineCustomizePanel.setTranslationY(-6 * density);
+        inlineCustomizePanel.animate().alpha(1f).translationY(0f)
+                .setDuration(reducedMotion ? Motion.REDUCED_MS : 110)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f))
+                .start();
+
+        if (inlineCustomizeRows.getChildCount() > 0) {
+            inlineCustomizeRows.getChildAt(0).requestFocus();
         }
+    }
+
+    private PopupWindow powerPanel;
+
+    private void showPowerPanel(View row, PopupWindow listPopup) {
+        if (petPanel != null && petPanel.isShowing()) petPanel.dismiss();
+        if (powerPanel != null && powerPanel.isShowing()) {
+            powerPanel.dismiss();
+            return;
+        }
+        float d = density;
+        View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
+        LinearLayout rows = panel.findViewById(R.id.rows);
+        int width = (int) (220 * d);
+        PopupWindow pop = new PopupWindow(panel, width, ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        pop.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        pop.setOutsideTouchable(true);
+        pop.setAnimationStyle(0);
+        pop.setElevation(0f);
+        pop.setOnDismissListener(() -> {
+            if (powerPanel == pop) powerPanel = null;
+        });
+        powerPanel = pop;
+
+        Runnable closeAll = () -> {
+            pop.dismiss();
+            listPopup.dismiss();
+        };
+
+        addInputRow(rows, pop, R.drawable.ic_menu_sleep, "Выключить", -1, () -> {
+            closeAll.run();
+            triggerBoxPowerAction("shutdown");
+        });
+        addInputRow(rows, pop, R.drawable.ic_menu_reorder, "Перезагрузить", -1, () -> {
+            closeAll.run();
+            triggerBoxPowerAction("reboot");
+        });
+        addInputRow(rows, pop, R.drawable.ic_menu_settings, "Меню питания", -1, () -> {
+            closeAll.run();
+            openSystemPowerDialog();
+        });
+
+        panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        int w = Math.max(width, Math.min(panel.getMeasuredWidth(), (int) (300 * d)));
+        int h = panel.getMeasuredHeight();
+        pop.setWidth(w);
+
+        int[] rl = new int[2];
+        row.getLocationOnScreen(rl);
+        int[] pl = new int[2];
+        listPopup.getContentView().getLocationOnScreen(pl);
+        int px = Math.max((int) (8 * d), pl[0] - w - (int) (10 * d));
+        int py = Math.max(0, rl[1] - (int) (8 * d));
+
+        android.graphics.drawable.GradientDrawable dimGlass = new android.graphics.drawable.GradientDrawable();
+        dimGlass.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        dimGlass.setCornerRadius(20f * d);
+        dimGlass.setColor(0x46121216);
+        dimGlass.setStroke(Math.max(1, Math.round(d)), 0x38FFFFFF);
+        panel.setBackground(dimGlass);
+
+        panel.setAlpha(0f);
+        panel.setTranslationX(24 * d);
+        pop.showAtLocation(root, Gravity.TOP | Gravity.START, px, py);
+        panel.animate().alpha(1f).translationX(0f).setDuration(reducedMotion ? Motion.REDUCED_MS : 220)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+        if (rows.getChildCount() > 0) rows.getChildAt(0).requestFocus();
+    }
+
+    private void openSystemPowerDialog() {
+        if (HomeKeyService.canOpenPowerMenu()) {
+            HomeKeyService.openPowerMenu();
+            return;
+        }
+        Toast.makeText(this, "Включите помощник кнопок лаунчера в Специальных возможностях для системного меню питания",
+                Toast.LENGTH_LONG).show();
+        try {
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void triggerBoxPowerAction(String action) {
+        // 1. Системное меню питания (GLOBAL_ACTION_POWER_DIALOG), если активен сервис доступности
+        if (HomeKeyService.canOpenPowerMenu()) {
+            HomeKeyService.openPowerMenu();
+            return;
+        }
+        // 2. Стандартные системные интенты / root-команды для ТВ-приставок
+        try {
+            if ("reboot".equals(action)) {
+                Intent reboot = new Intent(Intent.ACTION_REBOOT);
+                reboot.putExtra("nowait", 1);
+                reboot.putExtra("interval", 1);
+                reboot.putExtra("window", 0);
+                sendBroadcast(reboot);
+            } else {
+                Intent shutdown = new Intent("android.intent.action.ACTION_REQUEST_SHUTDOWN");
+                shutdown.putExtra("android.intent.extra.KEY_CONFIRM", false);
+                shutdown.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(shutdown);
+                return;
+            }
+        } catch (Exception ignored) {
+        }
+        new Thread(() -> {
+            try {
+                String cmd = "reboot".equals(action) ? "svc power reboot || reboot" : "svc power shutdown || reboot -p";
+                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
+                int code = p.waitFor();
+                if (code == 0) return;
+            } catch (Exception ignored) {
+            }
+            runOnUiThread(this::openSystemPowerDialog);
+        }, "power-act").start();
     }
 
     /** \u0417\u0430\u0432\u0435\u0440\u0448\u0430\u0435\u0442 \u0444\u043e\u043d\u043e\u0432\u044b\u0435 \u043f\u0440\u043e\u0446\u0435\u0441\u0441\u044b \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044c\u0441\u043a\u0438\u0445 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0439, \u043a\u0440\u043e\u043c\u0435 \u0437\u0430\u0449\u0438\u0449\u0451\u043d\u043d\u044b\u0445. */
@@ -3862,9 +4147,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 topBarFrost.postOnAnimation(topBarFrost::syncWithTargets);
             }
             if (grid != null && giftBowDecoration != null && giftBowDecoration.getMode() > 0) {
-                bowAnimUntilMs[0] = android.os.SystemClock.uptimeMillis() + 260L;
-                grid.removeCallbacks(bowScaleTick);
-                grid.postOnAnimation(bowScaleTick);
+                boolean gridInvolved = (oldF != null && oldF.getId() == R.id.card) || (newF != null && newF.getId() == R.id.card);
+                if (gridInvolved) {
+                    bowAnimUntilMs[0] = android.os.SystemClock.uptimeMillis() + 180L;
+                    grid.removeCallbacks(bowScaleTick);
+                    grid.postDelayed(bowScaleTick, 32L);
+                }
             }
         });
         rootObserver.getViewTreeObserver().addOnPreDrawListener(() -> {
@@ -4121,8 +4409,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         listPopup.getContentView().getLocationOnScreen(pl);
         int px = Math.max((int) (8 * d), pl[0] - w - (int) (10 * d));
         int py = Math.max(0, rl[1] - (int) (8 * d));
-        android.graphics.drawable.Drawable frosted = buildFrostedGlass(px, py, w, h, 20f * d, 0x7816161C, 0x44FFFFFF);
-        if (frosted != null) panel.setBackground(frosted);
+        android.graphics.drawable.GradientDrawable dimGlass = new android.graphics.drawable.GradientDrawable();
+        dimGlass.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        dimGlass.setCornerRadius(20f * d);
+        dimGlass.setColor(0x46121216);
+        dimGlass.setStroke(Math.max(1, Math.round(d)), 0x38FFFFFF);
+        panel.setBackground(dimGlass);
         panel.setAlpha(0f);
         panel.setTranslationX(24 * d);
         pop.showAtLocation(root, Gravity.TOP | Gravity.START, px, py);
@@ -4221,35 +4513,157 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         open(i != null ? i : systemIntent(Settings.ACTION_WIFI_SETTINGS));
     }
 
-    /** vpn_app's launch intent, or null when none is set or it is not installed. */
+    private static final String[] KNOWN_VPN_PACKAGES = {
+            "com.v2raytun.android",
+            "com.happproxy",
+            "org.amnezia.vpn",
+            "moe.nb4a",
+            "com.v2ray.ang",
+            "com.wireguard.android",
+            "dev.hexasoftware.v2box",
+            "io.nekohasekai.sfa",
+            "org.outline.android.client",
+            "com.protonvpn.android",
+            "com.adguard.vpn"
+    };
+
+    private String cachedResolvedVpnPkg;
+    private long lastVpnScanMs;
+
+    private Intent launchIntentForPkg(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return null;
+        Intent i = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
+        return i != null ? i : getPackageManager().getLaunchIntentForPackage(pkg);
+    }
+
+    /** Находит настроенный или любой установленный VPN-клиент на приставке. */
+    private String resolveVpnPackage() {
+        if (vpnApp != null && !vpnApp.isEmpty() && launchIntentForPkg(vpnApp) != null) {
+            return vpnApp;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        if (cachedResolvedVpnPkg != null && (now - lastVpnScanMs) < 15_000L) {
+            if (launchIntentForPkg(cachedResolvedVpnPkg) != null) return cachedResolvedVpnPkg;
+        }
+        lastVpnScanMs = now;
+        for (String pkg : KNOWN_VPN_PACKAGES) {
+            if (launchIntentForPkg(pkg) != null) {
+                cachedResolvedVpnPkg = pkg;
+                return pkg;
+            }
+        }
+        try {
+            PackageManager pm = getPackageManager();
+            Intent vpnSvcQuery = new Intent("android.net.VpnService");
+            List<android.content.pm.ResolveInfo> services = pm.queryIntentServices(vpnSvcQuery, 0);
+            String selfPkg = getPackageName();
+            for (android.content.pm.ResolveInfo ri : services) {
+                if (ri.serviceInfo == null) continue;
+                String pkg = ri.serviceInfo.packageName;
+                if (pkg == null || pkg.equals(selfPkg)) continue;
+                if ("android.permission.BIND_VPN_SERVICE".equals(ri.serviceInfo.permission)
+                        && launchIntentForPkg(pkg) != null) {
+                    cachedResolvedVpnPkg = pkg;
+                    return pkg;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        cachedResolvedVpnPkg = null;
+        return null;
+    }
+
+    /** Launch intent для настроенного или автоматически найденного VPN-клиента. */
     private Intent vpnAppIntent() {
-        if (vpnApp.isEmpty()) return null;
-        Intent i = getPackageManager().getLeanbackLaunchIntentForPackage(vpnApp);
-        return i != null ? i : getPackageManager().getLaunchIntentForPackage(vpnApp);
+        return launchIntentForPkg(resolveVpnPackage());
+    }
+
+    private boolean isAnyVpnConnected() {
+        try {
+            ConnectivityManager cm = getApplicationContext().getSystemService(ConnectivityManager.class);
+            if (cm == null) return false;
+            for (Network net : cm.getAllNetworks()) {
+                NetworkCapabilities caps = cm.getNetworkCapabilities(net);
+                if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    private boolean tryToggleVpnBackground(String pkg, boolean currentlyUp) {
+        if (pkg == null || pkg.isEmpty()) return false;
+        try {
+            if ("com.happproxy".equals(pkg)) {
+                Intent b = new Intent("com.happproxy.action.widget.click");
+                b.setComponent(new ComponentName("com.happproxy", "com.happproxy.receiver.WidgetProvider"));
+                sendBroadcast(b);
+                return true;
+            }
+            if ("com.v2raytun.android".equals(pkg)) {
+                Intent b = new Intent("com.v2raytun.android.ACTION_TOGGLE_VPN");
+                b.setPackage(pkg);
+                sendBroadcast(b);
+                android.appwidget.AppWidgetManager awm = android.appwidget.AppWidgetManager.getInstance(this);
+                if (awm != null) {
+                    for (android.appwidget.AppWidgetProviderInfo info : awm.getInstalledProviders()) {
+                        if (info.provider != null && pkg.equals(info.provider.getPackageName())) {
+                            Intent wb = new Intent("android.appwidget.action.APPWIDGET_UPDATE");
+                            wb.setComponent(info.provider);
+                            sendBroadcast(wb);
+                        }
+                    }
+                }
+                return true;
+            }
+            if ("com.v2ray.ang".equals(pkg)) {
+                Intent b = new Intent(currentlyUp ? "com.v2ray.ang.action.STOP_SERVICE" : "com.v2ray.ang.action.START_SERVICE");
+                b.setPackage(pkg);
+                sendBroadcast(b);
+                return true;
+            }
+            if ("moe.nb4a".equals(pkg)) {
+                Intent b = new Intent(currentlyUp ? "moe.nb4a.ACTION_STOP" : "moe.nb4a.ACTION_START");
+                b.setPackage(pkg);
+                sendBroadcast(b);
+                return true;
+            }
+            if ("io.nekohasekai.sfa".equals(pkg)) {
+                Intent b = new Intent(currentlyUp ? "io.nekohasekai.sfa.SERVICE_STOP" : "io.nekohasekai.sfa.SERVICE_START");
+                b.setPackage(pkg);
+                sendBroadcast(b);
+                return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 
     /**
-     * vpn_pill: the VPN app, where it is switched on and off. Without one installed, the App library to pick from, or
-     * Android's VPN settings when the theme turned the library off.
+     * Универсальное переключение VPN: сначала пробует фоновый toggle выбранного/найденного VPN-клиента,
+     * а если клиент не переключился в фоне (или не поддерживает фоновый toggle), открывает сам клиент
+     * либо системные настройки VPN.
      */
     private void openVpnPill() {
-        Intent i = vpnAppIntent();
-        if (i != null && "com.happproxy".equals(vpnApp)) {
-            try {
-                Intent b = new Intent("com.happproxy.action.widget.click");
-                b.setComponent(new android.content.ComponentName("com.happproxy", "com.happproxy.receiver.WidgetProvider"));
-                sendBroadcast(b);
-            } catch (Exception e) {
-                open(i);
-            }
+        final String pkg = resolveVpnPackage();
+        final Intent launch = launchIntentForPkg(pkg);
+        final boolean wasUp = isAnyVpnConnected();
+
+        if (pkg != null && tryToggleVpnBackground(pkg, wasUp)) {
+            handler.postDelayed(() -> {
+                if (isDestroyed()) return;
+                updateWifiLabel();
+                if (isAnyVpnConnected() == wasUp) {
+                    open(launch != null ? launch : systemIntent(Settings.ACTION_VPN_SETTINGS));
+                }
+            }, 1250L);
             return;
         }
-        if (i != null || !appLibraryEnabled) {
-            open(i != null ? i : systemIntent(Settings.ACTION_VPN_SETTINGS));
+        if (launch != null) {
+            open(launch);
             return;
         }
-        onLibraryRequested();
-        libraryFromVpnPill = true;
+        open(systemIntent(Settings.ACTION_VPN_SETTINGS));
     }
 
     /** vpn_pill: the pill outlined in green with a lock while a VPN is up, outlined in red "VPN off" while it is not;
@@ -4278,6 +4692,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 btnVpn.setCompoundDrawablesRelativeWithIntrinsicBounds(VpnBadge.iconOnlyLock(up), 0, 0, 0);
                 btnVpn.setCompoundDrawableTintList(up ? ink : vpnPlainInk);
                 btnVpn.setVisibility(View.VISIBLE);
+                if (topBarFrost != null) {
+                    topBarFrost.setVpnActive(up);
+                }
                 return;
             }
             btnVpn.setText(up ? R.string.vpn : R.string.vpn_off);
@@ -4720,13 +5137,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** Drop in: fade and unfold from the top edge, hanging under the anchor pill. */
     private void dropIn(PopupWindow popup, View panel, View anchor, int gravity) {
+        panel.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         panel.setAlpha(0f);
-        panel.setPivotY(0f);
-        panel.setScaleY(0.92f);
-        panel.setTranslationY(-8 * density);
+        panel.setTranslationY(-6 * density);
         popup.showAsDropDown(anchor, 0, (int) (10 * density), gravity);
-        panel.animate().alpha(1f).scaleY(1f).translationY(0f).setDuration(reducedMotion ? Motion.REDUCED_MS : 220)
-                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+        panel.animate().alpha(1f).translationY(0f).setDuration(reducedMotion ? Motion.REDUCED_MS : 140)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f))
+                .withEndAction(() -> panel.setLayerType(View.LAYER_TYPE_NONE, null))
+                .start();
     }
 
     private View addSeparator(LinearLayout rows) {
