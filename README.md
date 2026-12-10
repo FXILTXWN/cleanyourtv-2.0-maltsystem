@@ -11,7 +11,7 @@
 ![Android TV](https://img.shields.io/badge/Android%20TV-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Лицензия MIT](https://img.shields.io/badge/%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-MIT-5e3496)
 
-[**⬇ Скачать APK**](https://github.com/FXILTXWN/cleanyourtv-2.0-maltsystem/releases/latest) · [Установка](#установка) · [Питомцы](#питомцы) · [Вопросы и ответы](#вопросы-и-ответы)
+[**⬇ Скачать APK**](https://github.com/FXILTXWN/cleanyourtv-2.0-maltsystem/releases/latest/download/TVHome-Holiday-Edition.apk) · [Установка](#установка) · [Питомцы](#питомцы) · [Вопросы и ответы](#вопросы-и-ответы)
 
 </div>
 
