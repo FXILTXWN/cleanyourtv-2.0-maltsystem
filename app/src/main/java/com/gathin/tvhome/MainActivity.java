@@ -1077,6 +1077,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP) return true;
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                int targetTile = singleRow ? lastFocused : lastFocused % COLUMNS;
+                if (topBarFromFirstTwoTiles) {
+                    topBarFromFirstTwoTiles = false;
+                    focusTile(targetTile);
+                    return true;
+                }
                 int id = v.getId();
                 boolean rightPill = id == R.id.btnCustomize || id == R.id.btnVpn || id == R.id.btnReorder
                         || id == R.id.btnLibraryTop || id == R.id.btnSettings || id == R.id.btnHolidayParty;
@@ -1084,7 +1090,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     View pf = spotifyPlayer.firstFocusableView();
                     if (pf != null && pf.requestFocus()) return true;
                 }
-                focusTile(singleRow ? lastFocused : lastFocused % COLUMNS);
+                focusTile(targetTile);
                 return true;
             }
             int firstButton = btnInputs.getVisibility() == View.VISIBLE ? R.id.btnInputs : firstTopButton().getId();
@@ -1652,13 +1658,32 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             View cur = getCurrentFocus();
             View playerBox = findViewById(R.id.spotifyMiniPlayer);
             if (cur != null && playerBox != null && (cur == playerBox || cur.getParent() == playerBox || (cur.getParent() != null && cur.getParent().getParent() == playerBox))) {
+                if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) {
+                    if (cur.getId() == R.id.playerTrackArea) {
+                        int secondVisualTile = rtlAppGrid ? Math.max(0, COLUMNS - 2) : Math.min(1, Math.max(0, adapter.appCount() - 1));
+                        focusTile(secondVisualTile);
+                        grid.playSoundEffect(SoundEffectConstants.NAVIGATION_LEFT);
+                        return true;
+                    }
+                }
                 if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN) {
                     focusTile(Math.min(COLUMNS - 1, Math.max(0, adapter.appCount() - 1)));
                     return true;
                 }
                 if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) {
-                    View topTarget = btnCustomize != null && btnCustomize.getVisibility() == View.VISIBLE ? btnCustomize : findViewById(R.id.btnSettings);
-                    if (topTarget != null && topTarget.requestFocus()) return true;
+                    View topTarget;
+                    if (cur.getId() == R.id.playerTrackArea) {
+                        View vpn = findViewById(R.id.btnVpn);
+                        topTarget = (vpn != null && vpn.getVisibility() == View.VISIBLE && vpn.isFocusable())
+                                ? vpn
+                                : (btnCustomize != null && btnCustomize.getVisibility() == View.VISIBLE ? btnCustomize : findViewById(R.id.btnSettings));
+                    } else {
+                        topTarget = findViewById(R.id.btnSettings);
+                    }
+                    if (topTarget != null && topTarget.requestFocus()) {
+                        grid.playSoundEffect(SoundEffectConstants.NAVIGATION_UP);
+                        return true;
+                    }
                 }
             }
         }
@@ -2066,6 +2091,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     public void onTileFocused(int position, View card) {
+        topBarFromFirstTwoTiles = false;
         lastFocused = position;
         lastFocusedKey = adapter.keyAt(position);
         // Focus restored before the first layout (cold start): the tile has no size yet, and the glass
@@ -2889,13 +2915,39 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     // ---- navigation ------------------------------------------------------------------------------
 
+    private boolean topBarFromFirstTwoTiles;
+
+    private boolean focusTopBarFromDock(boolean fromFirstTwo) {
+        int[] candidates = {
+                R.id.btnHolidayParty,
+                R.id.btnCustomize,
+                R.id.btnVpn,
+                R.id.btnReorder,
+                R.id.btnLibraryTop,
+                R.id.btnSettings
+        };
+        for (int id : candidates) {
+            View v = findViewById(id);
+            if (v != null && v.getVisibility() == View.VISIBLE && v.isFocusable() && v.requestFocus()) {
+                topBarFromFirstTwoTiles = fromFirstTwo;
+                grid.playSoundEffect(SoundEffectConstants.NAVIGATION_UP);
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Override
     public boolean onTileVerticalKey(int position, int keyCode) {
         int count = adapter.appCount();
         int target;
         if (singleRow) {
-            // One row: Up goes to the mini-player first if visible, then to the top bar.
+            // One row: first 2 tiles from left jump straight to top bar; others go to mini-player first.
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                int visualCol = rtlAppGrid ? (count - 1 - position) : position;
+                if (visualCol < 2) {
+                    return focusTopBarFromDock(true);
+                }
                 if (spotifyPlayer != null && spotifyPlayer.isVisible()) {
                     View pf = spotifyPlayer.firstFocusableView();
                     if (pf != null && pf.requestFocus()) {
@@ -2903,7 +2955,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         return true;
                     }
                 }
-                return false;
+                return focusTopBarFromDock(false);
             }
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) return true;
             boolean forward = rtlAppGrid ? keyCode == KeyEvent.KEYCODE_DPAD_LEFT : keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
@@ -2929,6 +2981,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
             if (position < COLUMNS) {
+                int visualCol = rtlAppGrid ? (COLUMNS - 1 - position) : position;
+                if (visualCol < 2) {
+                    return focusTopBarFromDock(true);
+                }
                 if (spotifyPlayer != null && spotifyPlayer.isVisible()) {
                     View pf = spotifyPlayer.firstFocusableView();
                     if (pf != null && pf.requestFocus()) {
@@ -2936,7 +2992,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         return true;
                     }
                 }
-                return false;          // dock row: let focus move to the top bar
+                return focusTopBarFromDock(false);
             }
             target = position - COLUMNS;
         } else {
@@ -4254,10 +4310,160 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         normal.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         normal.setColor(selected ? 0x40FFFFFF : 0x14FFFFFF);
         normal.setStroke((int) ((selected ? 3f : 1f) * density), selected ? 0xFFFFFFFF : 0x55FFFFFF);
-        android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_focused}, focused);
-        s.addState(new int[0], normal);
-        return s;
+        android.graphics.drawable.StateListDrawable st = new android.graphics.drawable.StateListDrawable();
+        st.addState(new int[]{android.R.attr.state_focused}, focused);
+        st.addState(new int[0], normal);
+        return st;
+    }
+
+    private android.graphics.drawable.Drawable petFrostForeground(final View hostView) {
+        final float d = density;
+        final int[] bulbs = {
+                0xFFFF2E4C, 0xFF2EE66B, 0xFF2998FF,
+                0xFFFFD629, 0xFF29F2E4, 0xFFD44CFF
+        };
+        final int[] phase = {0};
+        final Runnable ticker = new Runnable() {
+            @Override
+            public void run() {
+                if (!hostView.isAttachedToWindow()) return;
+                phase[0] = (phase[0] + 1) % bulbs.length;
+                hostView.invalidate();
+                hostView.postDelayed(this, 650L);
+            }
+        };
+        hostView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {
+                v.removeCallbacks(ticker);
+                v.postDelayed(ticker, 650L);
+            }
+            @Override public void onViewDetachedFromWindow(View v) {
+                v.removeCallbacks(ticker);
+            }
+        });
+
+        return new android.graphics.drawable.Drawable() {
+            private final android.graphics.Paint p = new android.graphics.Paint();
+            private final android.graphics.Path clip = new android.graphics.Path();
+
+            @Override
+            public void draw(@androidx.annotation.NonNull android.graphics.Canvas canvas) {
+                android.graphics.Rect b = getBounds();
+                int w = b.width(), h = b.height();
+                if (w <= 0 || h <= 0) return;
+
+                float cx = b.exactCenterX();
+                float cy = b.exactCenterY();
+                float rad = Math.min(w, h) * 0.5f;
+
+                int save = canvas.save();
+                clip.reset();
+                clip.addCircle(cx, cy, rad, android.graphics.Path.Direction.CW);
+                canvas.clipPath(clip);
+
+                // 1. Полупрозрачный ледяной слой поверх всей иконки
+                p.reset();
+                p.setAntiAlias(true);
+                p.setStyle(android.graphics.Paint.Style.FILL);
+                p.setShader(new android.graphics.LinearGradient(
+                        b.left, b.top, b.right, b.bottom,
+                        new int[]{0x66ECFAFF, 0x42B5E8FF, 0x5E7DC9F7},
+                        new float[]{0f, 0.52f, 1f},
+                        android.graphics.Shader.TileMode.CLAMP));
+                canvas.drawCircle(cx, cy, rad, p);
+                p.setShader(null);
+
+                // 2. Пиксельные кристаллы инея внутри иконки
+                p.setAntiAlias(false);
+                int px = Math.max(2, Math.round(2.2f * d));
+                int[][] frostDots = {
+                        {4, 5}, {5, 6}, {14, 4}, {15, 5}, {16, 4},
+                        {3, 11}, {4, 12}, {15, 12}, {16, 11},
+                        {6, 15}, {7, 16}, {12, 16}, {13, 15},
+                        {8, 3}, {11, 3}, {9, 17}, {10, 17}
+                };
+                for (int i = 0; i < frostDots.length; i++) {
+                    float fx = b.left + (frostDots[i][0] / 20f) * w;
+                    float fy = b.top + (frostDots[i][1] / 20f) * h;
+                    p.setColor((i % 2 == 0) ? 0xA8FFFFFF : 0x80B8ECFF);
+                    canvas.drawRect(fx, fy, fx + px, fy + px, p);
+                }
+
+                // 3. Пиксельная снежная кромка и сосульки сверху кружка
+                int cols = Math.max(8, w / px);
+                for (int c = 0; c < cols; c++) {
+                    float x0 = b.left + c * px;
+                    float x1 = Math.min(b.right, x0 + px);
+                    float midX = (x0 + x1) * 0.5f;
+                    float dx = (midX - cx) / rad;
+                    if (Math.abs(dx) > 0.96f) continue;
+                    float topEdge = cy - rad * (float) Math.sqrt(Math.max(0f, 1f - dx * dx));
+
+                    p.setColor(0xE6FFFFFF);
+                    canvas.drawRect(x0, topEdge, x1, topEdge + px * 1.3f, p);
+                    p.setColor(0xB8C7F0FF);
+                    canvas.drawRect(x0, topEdge + px * 1.3f, x1, topEdge + px * 1.9f, p);
+
+                    int icicleLen = (c % 5 == 1 || c % 5 == 3) ? 2 : (c % 3 == 0 ? 1 : 0);
+                    for (int k = 0; k < icicleLen; k++) {
+                        float iy = topEdge + px * (1.9f + k * 0.85f);
+                        p.setColor(k == icicleLen - 1 ? 0xCCFFFFFF : 0xA69CE3FF);
+                        canvas.drawRect(x0, iy, x1, iy + px * 0.85f, p);
+                    }
+                }
+
+                // 4. Морозная ледяная обводка по краю круга
+                p.setAntiAlias(true);
+                p.setStyle(android.graphics.Paint.Style.STROKE);
+                p.setStrokeWidth(2.0f * d);
+                p.setColor(0xD9BCEEFF);
+                canvas.drawCircle(cx, cy, rad - 1.0f * d, p);
+
+                // 5. Пиксельный провод гирлянды по кругу
+                p.setAntiAlias(false);
+                p.setStyle(android.graphics.Paint.Style.FILL);
+                float wireRad = rad - 2.6f * d;
+                int wireSteps = 44;
+                p.setColor(0xFF143D22);
+                for (int i = 0; i < wireSteps; i++) {
+                    double a = (2.0 * Math.PI * i) / wireSteps;
+                    float wx = cx + (float) Math.cos(a) * wireRad;
+                    float wy = cy + (float) Math.sin(a) * wireRad;
+                    canvas.drawRect(wx - px * 0.5f, wy - px * 0.5f, wx + px * 0.5f, wy + px * 0.5f, p);
+                }
+
+                // 6. 12 разноцветных пиксельных лампочек по периметру иконки
+                int bulbCount = 12;
+                float bulbRad = rad - 3.4f * d;
+                for (int i = 0; i < bulbCount; i++) {
+                    double a = (2.0 * Math.PI * i) / bulbCount - Math.PI * 0.5;
+                    float bx = cx + (float) Math.cos(a) * bulbRad;
+                    float by = cy + (float) Math.sin(a) * bulbRad;
+                    int color = bulbs[(i + phase[0]) % bulbs.length];
+                    boolean bright = ((i + phase[0]) % 2 == 0);
+
+                    // Мягкое цветное свечение вокруг лампочки
+                    p.setColor(((bright ? 0x66 : 0x33) << 24) | (color & 0x00FFFFFF));
+                    canvas.drawRect(bx - px * 1.3f, by - px * 1.3f, bx + px * 1.3f, by + px * 1.3f, p);
+
+                    // Сама пиксельная лампочка
+                    p.setColor(color);
+                    canvas.drawRect(bx - px * 0.75f, by - px * 0.75f, bx + px * 0.75f, by + px * 0.75f, p);
+
+                    // Белый пиксельный блик на горящей лампочке
+                    if (bright) {
+                        p.setColor(0xE6FFFFFF);
+                        canvas.drawRect(bx - px * 0.45f, by - px * 0.45f, bx + px * 0.15f, by + px * 0.15f, p);
+                    }
+                }
+
+                canvas.restoreToCount(save);
+            }
+
+            @Override public void setAlpha(int alpha) { p.setAlpha(alpha); }
+            @Override public void setColorFilter(@androidx.annotation.Nullable android.graphics.ColorFilter cf) { p.setColorFilter(cf); }
+            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        };
     }
 
     private void styleSwitch(TextView sw, boolean on) {
@@ -4289,7 +4495,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             pig.setPetId(p.id);
             if (at != null) pig.setAtlas(at);
         }
-        for (View v : petOvals) v.setBackground(petOvalBg(p.id.equals(v.getTag())));
+        for (View v : petOvals) {
+            v.setBackground(petOvalBg(p.id.equals(v.getTag())));
+        }
         updateHolidayTheme();
     }
 
@@ -4361,15 +4569,34 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             iv.setTag(p.id);
             if (at != null && at.getHeight() > 0) {
-                int cell = at.getHeight();
+                int cell = Math.min(at.getWidth(), at.getHeight());
                 android.graphics.Bitmap first = android.graphics.Bitmap.createBitmap(at, 0, 0, cell, cell);
-                int k = Math.max(1, Math.round((26f * d) / cell));
-                android.graphics.Bitmap big = android.graphics.Bitmap.createScaledBitmap(first, cell * k, cell * k, false);
+                int minX = cell, minY = cell, maxX = -1, maxY = -1;
+                for (int y = 0; y < cell; y++) {
+                    for (int x = 0; x < cell; x++) {
+                        if (((first.getPixel(x, y) >>> 24) & 0xFF) > 16) {
+                            if (x < minX) minX = x;
+                            if (x > maxX) maxX = x;
+                            if (y < minY) minY = y;
+                            if (y > maxY) maxY = y;
+                        }
+                    }
+                }
+                android.graphics.Bitmap trimmed = (maxX >= minX && maxY >= minY)
+                        ? android.graphics.Bitmap.createBitmap(first, minX, minY, maxX - minX + 1, maxY - minY + 1)
+                        : first;
+                int maxSide = Math.max(trimmed.getWidth(), trimmed.getHeight());
+                int k = Math.max(1, Math.round((28f * d) / Math.max(1, maxSide)));
+                android.graphics.Bitmap big = android.graphics.Bitmap.createScaledBitmap(
+                        trimmed, trimmed.getWidth() * k, trimmed.getHeight() * k, false);
                 android.graphics.drawable.BitmapDrawable bd = new android.graphics.drawable.BitmapDrawable(getResources(), big);
                 bd.setFilterBitmap(false);
                 iv.setImageDrawable(bd);
             }
             iv.setBackground(petOvalBg(p.id.equals(curId)));
+            if (android.os.Build.VERSION.SDK_INT >= 23 && ("santa".equals(p.id) || "grinch".equals(p.id))) {
+                iv.setForeground(petFrostForeground(iv));
+            }
             iv.setOnClickListener(v -> choosePet(p));
             item.addView(iv, new LinearLayout.LayoutParams((int) (52 * d), (int) (52 * d)));
             TextView name = new TextView(this);
